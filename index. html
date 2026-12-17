@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mis Turnos</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui;background:#0f172a;color:#fff;padding:16px}
+.card{background:#1e293b;border-radius:16px;padding:16px;margin-bottom:12px}
+input,select,button{width:100%;padding:12px;border-radius:10px;border:0;margin-top:8px;font-size:16px}
+input,select{background:#334155;color:#fff}button{background:#22c55e;color:#000;font-weight:800;cursor:pointer}
+button.sec{background:#334155;color:#fff}button.red{background:#ef4444;color:#fff}
+.turno{background:#0f172a;padding:12px;border-radius:12px;margin-top:10px;display:flex;justify-content:space-between;align-items:center}
+h1{margin:0}small{color:#94a3b8}.top{display:flex;justify-content:space-between;align-items:center}
+</style></head><body>
+<div id="login" class="card"><h1>🗓️ Mis Turnos</h1><p><small>Inicia sesión para ver tus turnos</small></p>
+<input id="email" placeholder="Tu email" type="email"><input id="pass" placeholder="Contraseña" type="password">
+<button id="btnLogin">Entrar / Registrarme</button>
+<button id="btnGoogle" class="sec">Entrar con Google</button>
+<p><small id="msg"></small></p></div>
+
+<div id="app" style="display:none">
+<div class="card top"><div><h1>Mis Turnos</h1><small id="userEmail"></small></div><button id="btnSalir" class="sec" style="width:auto">Salir</button></div>
+<div class="card"><h3>➕ Nuevo turno</h3>
+<input type="date" id="fecha"><input type="time" id="inicio" value="09:00"><input type="time" id="fin" value="17:00">
+<input id="nota" placeholder="Nota: ej. Mañana, tarde, tienda...">
+<button id="btnAdd">Guardar turno</button></div>
+<div class="card"><h3>📋 Tus turnos - <span id="total">0h</span> este mes</h3><div id="lista"></div></div>
+</div>
+
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,signInWithEmailAndPassword,createUserWithEmailAndPassword,signInWithPopup,GoogleAuthProvider,onAuthStateChanged,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,collection,addDoc,query,where,onSnapshot,deleteDoc,doc,orderBy} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAJSYKDOLZFp9Y5T1qauiw48olc5LpY-ls",
+  authDomain: "mis-turno.firebaseapp.com",
+  projectId: "mis-turno",
+  storageBucket: "mis-turno.firebasestorage.app",
+  messagingSenderId: "356234786085",
+  appId: "1:356234786085:web:fc84518e40ad0d690bd6cc",
+  measurementId: "G-1MF4E7DPMC"
+};
+const app=initializeApp(firebaseConfig);
+const auth=getAuth(app); const db=getFirestore(app);
+const $=id=>document.getElementById(id);
+
+$("btnLogin").onclick=async()=>{
+  try{await signInWithEmailAndPassword(auth,$("email").value,$("pass").value)}
+  catch(e){ if(e.code==="auth/user-not-found"||e.code==="auth/invalid-credential"){ await createUserWithEmailAndPassword(auth,$("email").value,$("pass").value)} else $("msg").innerText=e.message }
+};
+$("btnGoogle").onclick=()=>signInWithPopup(auth,new GoogleAuthProvider());
+$("btnSalir").onclick=()=>signOut(auth);
+$("btnAdd").onclick=async()=>{
+  if(!$("fecha").value) return alert("Elige fecha");
+  await addDoc(collection(db,"turnos"),{uid:auth.currentUser.uid,fecha:$("fecha").value,inicio:$("inicio").value,fin:$("fin").value,nota:$("nota").value,creado:Date.now()});
+  $("nota").value=""; alert("Turno guardado ✅");
+};
+onAuthStateChanged(auth,user=>{
+  if(user){
+    $("login").style.display="none"; $("app").style.display="block"; $("userEmail").innerText=user.email;
+    const q=query(collection(db,"turnos"),where("uid","==",user.uid),orderBy("fecha"));
+    onSnapshot(q,snap=>{
+      let html="",total=0;
+      snap.forEach(d=>{
+        const t=d.data();
+        const h=(new Date("2000-01-01T"+t.fin)-new Date("2000-01-01T"+t.inicio))/3600000;
+        total+=h;
+        html+=`<div class="turno"><div><b>${t.fecha}</b><br><small>${t.inicio} - ${t.fin} (${h}h) ${t.nota||""}</small></div><button class="red" style="width:auto" onclick="borrar('${d.id}')">✕</button></div>`;
+      });
+      $("lista").innerHTML=html||"Sin turnos todavía"; $("total").innerText=total+"h";
+    });
+  } else { $("login").style.display="block"; $("app").style.display="none"; }
+});
+window.borrar=async(id)=>{ if(confirm("¿Borrar este turno?")) await deleteDoc(doc(db,"turnos",id)); };
+</script></body></html>
